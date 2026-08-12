@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Saleem Pheku: Revenge</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101114;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0;width:100vw;height:100vh;display:block;background:#27322c}
+#top{position:fixed;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;z-index:5;pointer-events:none}
+.card{background:#090b0ddd;border:1px solid #ffffff2b;border-radius:12px;padding:9px 12px;box-shadow:0 4px 15px #0005}
+#stats{min-width:170px;font-size:13px;line-height:1.45}
+#mission{max-width:48vw;text-align:center;font-size:13px}
+#pause{pointer-events:auto;border:0;border-radius:10px;padding:9px 12px;font-weight:700;background:#fff;color:#111}
+#banner{position:fixed;left:50%;top:17%;transform:translate(-50%,-50%);z-index:6;background:#090b0ef0;border:1px solid #ffffff33;border-radius:14px;padding:12px 18px;text-align:center;max-width:80vw;display:none}
+#dialog{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:6;width:min(720px,86vw);background:#080a0dee;border:1px solid #ffffff2b;border-radius:14px;padding:13px 16px;display:none}
+#dialog b{display:block;margin-bottom:5px}
+#touch{position:fixed;inset:0;z-index:7;pointer-events:none}
+.pad{position:absolute;left:18px;bottom:20px;width:168px;height:168px;pointer-events:auto}
+.k{position:absolute;width:54px;height:54px;border-radius:50%;border:2px solid #fff9;background:#ffffff20;color:white;font-size:20px;font-weight:bold}
+#u{left:57px;top:0}#l{left:0;top:57px}#r{right:0;top:57px}#d{left:57px;bottom:0}
+#hit{position:absolute;right:25px;bottom:43px;width:84px;height:84px;border-radius:50%;border:2px solid #fff;background:#b42b24;color:#fff;font-weight:800;font-size:16px;pointer-events:auto}
+#interact{position:absolute;right:38px;bottom:145px;width:64px;height:48px;border-radius:12px;border:1px solid #fff;background:#202833dd;color:#fff;font-weight:700;display:none;pointer-events:auto}
+#start{position:fixed;inset:0;z-index:20;background:linear-gradient(#0b0d10ee,#111923f2);display:flex;align-items:center;justify-content:center;padding:24px}
+.panel{width:min(520px,92vw);background:#12161ddd;border:1px solid #ffffff26;border-radius:20px;padding:25px;text-align:center;box-shadow:0 20px 60px #0009}
+.panel h1{margin:0 0 8px;font-size:30px}.panel p{color:#ccd2d8;line-height:1.5}
+#play{border:0;border-radius:13px;padding:13px 24px;font-size:16px;font-weight:800;background:#e6b34d;color:#17120a}
+#end{position:fixed;inset:0;z-index:30;background:#000b;display:none;align-items:center;justify-content:center}
+#end .panel{background:#101419}
+</style>
+<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#101419"><link rel="apple-touch-icon" href="./icon.svg"></head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="top">
+  <div id="stats" class="card"></div>
+  <div id="mission" class="card"></div>
+  <button id="pause">Pause</button>
+</div>
+<div id="banner"></div>
+<div id="dialog"></div>
+
+<div id="touch">
+  <div class="pad">
+    <button class="k" id="u">▲</button><button class="k" id="l">◀</button>
+    <button class="k" id="r">▶</button><button class="k" id="d">▼</button>
+  </div>
+  <button id="interact">TALK</button>
+  <button id="hit">HIT</button>
+</div>
+
+<div id="start">
+ <div class="panel">
+   <h1>SALEEM PHEKU</h1>
+   <p><b>REVENGE</b><br>Ismail Bhai ka badla. Saleem apni gang ke saath Hyderabad ke streets mein Angrez ke network tak pohonchega.</p>
+   <p>Move with the arrows. <b>HIT</b> se enemies ko defeat karo. Green gang members se baat karke next mission unlock karo.</p>
+   <button id="play">START MISSION</button>
+ </div>
+</div>
+
+<div id="end">
+ <div class="panel">
+  <h1 id="endTitle"></h1><p id="endText"></p><button id="again">PLAY AGAIN</button>
+ </div>
+</div>
+
+<script>
+'use strict';
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+let vw=innerWidth,vh=innerHeight,scale=1,raf=0,last=0,paused=false;
+const keys=new Set();
+const world={w:2200,h:1500};
+const player={x:1100,y:750,r:25,hp:100,max:100,speed:250,attack:0,faceX:1,faceY:0};
+const gang=[
+ {name:'Rafiq',x:990,y:820,r:19,done:false,color:'#39a86b'},
+ {name:'Javed',x:1210,y:700,r:19,done:false,color:'#39a86b'}
+];
+let enemies=[], mission=1, defeated=0, started=false, talkReady=null;
+
+function resize(){
+ vw=innerWidth;vh=innerHeight;scale=Math.min(devicePixelRatio||1,2);
+ canvas.width=Math.floor(vw*scale);canvas.height=Math.floor(vh*scale);
+ canvas.style.width=vw+'px';canvas.style.height=vh+'px';
+ ctx.setTransform(scale,0,0,scale,0,0);
+}
+addEventListener('resize',resize);resize();
+
+function resetGame(){
+ player.x=1100;player.y=750;player.hp=100;player.attack=0;player.faceX=1;player.faceY=0;
+ mission=1;defeated=0;talkReady=null;paused=false;
+ gang[0].x=990;gang[0].y=820;gang[0].done=false;
+ gang[1].x=1210;gang[1].y=700;gang[1].done=false;
+ enemies=[
+  {x:1430,y:700,r:22,hp:60,max:60,dead:false,name:'Street Guard'},
+  {x:1510,y:840,r:22,hp:60,max:60,dead:false,name:'Street Guard'},
+  {x:1350,y:970,r:22,hp:60,max:60,dead:false,name:'Street Guard'},
+  {x:650,y:500,r:22,hp:70,max:70,dead:false,name:'Gang Member'}
+ ];
+ updateUI(); banner('MISSION 1 — Ismail Bhai ka badla shuru',3000);
+}
+function worldScreen(){
+ const maxX=Math.max(0,world.w-vw),maxY=Math.max(0,world.h-vh);
+ const camX=Math.max(0,Math.min(maxX,player.x-vw/2));
+ const camY=Math.max(0,Math.min(maxY,player.y-vh/2));
+ return {x:camX,y:camY};
+}
+function banner(t,ms=2200){
+ const b=document.getElementById('banner');b.textContent=t;b.style.display='block';
+ clearTimeout(b._t);b._t=setTimeout(()=>b.style.display='none',ms);
+}
+function dialog(name,text){
+ const d=document.getElementById('dialog');d.innerHTML='<b>'+name+'</b>'+text;d.style.display='block';
+ clearTimeout(d._t);d._t=setTimeout(()=>d.style.display='none',3500);
+}
+function updateUI(){
+ document.getElementById('stats').innerHTML='<b>SALEEM PHEKU</b><br>HP: '+Math.ceil(player.hp)+' / '+player.max+'<br>Enemies: '+defeated+'/'+enemies.length;
+ let txt=mission===1?'Defeat the enemy gang near the bazaar.':mission===2?'Talk to Rafiq and Javed.':mission===3?'Find the Angrez hideout.':'Final mission: confront the boss.';
+ document.getElementById('mission').innerHTML='<b>OBJECTIVE</b><br>'+txt;
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function attack(){
+ if(!started||paused||player.attack>0)return;
+ player.attack=.24;
+ let hit=false;
+ for(const e of enemies){
+  if(e.dead)continue;
+  const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy);
+  if(d<95){
+   e.hp-=30;hit=true;
+   if(e.hp<=0){e.dead=true;defeated++;banner('Enemy defeated!',900)}
+  }
+ }
+ if(hit) dialog('Saleem','Hau bhai! Ab agla number kis ka?');
+ if(defeated===enemies.length && mission===1){
+   mission=2;banner('MISSION 1 COMPLETE — Gang se baat karo',3000);
+ }
+ updateUI();
+}
+function talk(){
+ if(!talkReady||paused)return;
+ const g=talkReady;
+ g.done=true;
+ dialog(g.name,g.name==='Rafiq'?'Angrez ke aadmi bazaar ke paar dekhe gaye.':'Hideout purane warehouse ke paas hai.');
+ if(gang.every(x=>x.done)&&mission===2){
+   mission=3;banner('MISSION 2 COMPLETE — Hideout ki taraf jao',3000);
+ }
+ updateUI();talkReady=null;document.getElementById('interact').style.display='none';
+}
+function endGame(win){
+ document.getElementById('endTitle').textContent=win?'MISSION COMPLETE':'MISSION FAILED';
+ document.getElementById('endText').textContent=win?'Saleem aur gang ne Angrez ke network tak raasta bana liya. Revenge story ka next chapter ready hai.':'Saleem ko dobara try karna padega.';
+ document.getElementById('end').style.display='flex';
+}
+function update(dt){
+ if(!started||paused)return;
+ let x=0,y=0;
+ if(keys.has('w')||keys.has('arrowup'))y--;
+ if(keys.has('s')||keys.has('arrowdown'))y++;
+ if(keys.has('a')||keys.has('arrowleft'))x--;
+ if(keys.has('d')||keys.has('arrowright'))x++;
+ if(x||y){
+  const n=Math.hypot(x,y);x/=n;y/=n;player.faceX=x;player.faceY=y;
+  player.x=clamp(player.x+x*player.speed*dt,30,world.w-30);
+  player.y=clamp(player.y+y*player.speed*dt,30,world.h-30);
+ }
+ player.attack=Math.max(0,player.attack-dt);
+ for(const e of enemies){
+  if(e.dead)continue;
+  const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy);
+  if(d<230){e.x+=dx/(d||1)*70*dt;e.y+=dy/(d||1)*70*dt}
+  if(d<48){player.hp-=15*dt;if(player.hp<=0){player.hp=0;endGame(false)}}
+ }
+ talkReady=null;
+ for(const g of gang){if(!g.done&&dist(player,g)<75)talkReady=g}
+ const inter=document.getElementById('interact');
+ inter.style.display=(mission===2&&talkReady)?'block':'none';
+ if(mission===3 && player.x>1750 && player.y<400){mission=4;banner('ANGREZ HIDEOUT — Final confrontation!',3000);updateUI();}
+ if(mission===4){
+   const boss={x:1880,y:300};
+   if(dist(player,boss)<100){dialog('Angrez','Saleem... tu yahan tak aa gaya?');mission=5;updateUI();}
+ }
+ if(mission===5 && player.x>1800&&player.y<420){
+   // Boss appears in draw; defeat by hitting while nearby
+ }
+ updateUI();
+}
+function rect(x,y,w,h,fill){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h)}
+function text(t,x,y,size=14,fill='#fff',align='center'){ctx.fillStyle=fill;ctx.font='bold '+size+'px Arial';ctx.textAlign=align;ctx.fillText(t,x,y)}
+function draw(){
+ ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,vw,vh);
+ const cam=worldScreen();
+ ctx.save();ctx.translate(-cam.x,-cam.y);
+ // world
+ rect(0,0,world.w,world.h,'#405248');
+ // roads
+ rect(0,620,world.w,260,'#333638');rect(950,0,300,world.h,'#333638');
+ ctx.strokeStyle='#b4a96b';ctx.lineWidth=5;ctx.setLineDash([28,24]);
+ ctx.beginPath();ctx.moveTo(0,750);ctx.lineTo(world.w,750);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(1100,0);ctx.lineTo(1100,world.h);ctx.stroke();ctx.setLineDash([]);
+ // blocks
+ const blocks=[[80,80,330,260],[520,90,330,300],[1450,70,520,280],[80,980,390,390],[520,1060,300,300],[1460,1040,550,320]];
+ for(const b of blocks){rect(...b,'#68736d');ctx.strokeStyle='#88928b';ctx.strokeRect(...b)}
+ // market stalls
+ for(let i=0;i<8;i++){let x=470+i*115;rect(x,650,75,50,'#a86d3e');text('SHOP',x+37,682,10,'#fff')}
+ // landmarks
+ rect(220,410,180,100,'#c79f4c');text('CHARMINAR SIDE',310,465,16,'#20180a');
+ rect(1570,460,240,110,'#b47743');text('IRANI CHAI',1690,515,16,'#fff');
+ rect(1660,80,210,90,'#7d4e37');text('WAREHOUSE',1765,135,15,'#fff');
+ // gang
+ for(const g of gang){ctx.beginPath();ctx.fillStyle=g.color;ctx.arc(g.x,g.y,g.r,0,Math.PI*2);ctx.fill();text(g.name,g.x,g.y-27,11,g.done?'#9aa0a6':'#fff')}
+ // enemies
+ for(const e of enemies){if(e.dead)continue;ctx.beginPath();ctx.fillStyle='#b52d2d';ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();text('ENEMY',e.x,e.y+4,9);
+   rect(e.x-25,e.y-34,50,5,'#171717');rect(e.x-25,e.y-34,50*(e.hp/e.max),5,'#e85b5b');
+ }
+ // boss
+ if(mission>=4){ctx.beginPath();ctx.fillStyle='#5c1c79';ctx.arc(1880,300,34,0,Math.PI*2);ctx.fill();text('ANGREZ',1880,305,11,'#fff')}
+ // player
+ ctx.beginPath();ctx.fillStyle=player.attack>0?'#ffd34e':'#2372d8';ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(player.x,player.y);ctx.lineTo(player.x+player.faceX*34,player.y+player.faceY*34);ctx.stroke();
+ text('SALEEM',player.x,player.y-34,12,'#fff');
+ // objective marker
+ if(mission===2){for(const g of gang)if(!g.done){text('!',g.x,g.y-45,24,'#ffd34e')}}
+ if(mission===3){text('▼',1765,420,28,'#ffd34e')}
+ ctx.restore();
+ // minimap
+ const mw=150,mh=100,mx=vw-mw-14,my=vh-mh-70;
+ ctx.fillStyle='#000a';ctx.fillRect(mx,my,mw,mh);ctx.strokeStyle='#fff5';ctx.strokeRect(mx,my,mw,mh);
+ const sx=mw/world.w,sy=mh/world.h;
+ ctx.fillStyle='#2d79e6';ctx.beginPath();ctx.arc(mx+player.x*sx,my+player.y*sy,4,0,Math.PI*2);ctx.fill();
+ for(const e of enemies)if(!e.dead){ctx.fillStyle='#e33';ctx.fillRect(mx+e.x*sx-2,my+e.y*sy-2,4,4)}
+ text('MAP',mx+mw/2,my-6,10,'#fff');
+}
+function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();raf=requestAnimationFrame(loop)}
+function bind(id,key){
+ const el=document.getElementById(id);
+ const on=ev=>{ev.preventDefault();keys.add(key)};const off=ev=>{ev.preventDefault();keys.delete(key)};
+ el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off);
+}
+bind('u','arrowup');bind('d','arrowdown');bind('l','arrowleft');bind('r','arrowright');
+addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space')attack()});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+document.getElementById('hit').addEventListener('pointerdown',e=>{e.preventDefault();attack()});
+document.getElementById('interact').addEventListener('pointerdown',e=>{e.preventDefault();talk()});
+document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Resume':'Pause';};
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';started=true;resetGame()};
+document.getElementById('again').onclick=()=>{document.getElementById('end').style.display='none';resetGame();started=true};
+resetGame();requestAnimationFrame(loop);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+}
+</script>
+</body>
+</html>
